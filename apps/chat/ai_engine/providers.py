@@ -264,9 +264,61 @@ class KnowledgeBaseProvider(BaseAIProvider):
         history: list[dict[str, str]],
         user_message: str,
     ) -> AIResponse:
-        from apps.content.models import FaqItem
+        from apps.chat.models import KnowledgeChunk
+        from apps.content.models import FaqItem, ProductItem
 
         lower = user_message.lower().strip()
+
+        stop_words = {
+            'what', 'is', 'the', 'how', 'do', 'i', 'can', 'on', 'with', 'are', 'there', 'any',
+            'for', 'my', 'to', 'a', 'an', 'and', 'or', 'in', 'of', 'explain', 'tell', 'about',
+            'nigeria', 'nigerian', 'pidgin', 'english', 'axoora', 'please', 'much', 'does',
+        }
+        tokens = [
+            w for w in ''.join(c if c.isalnum() else ' ' for c in lower).split()
+            if len(w) > 2 and w not in stop_words
+        ]
+
+        # 1. Check live DB KnowledgeChunk / ProductItem / FaqItem first
+        best_text: str | None = None
+        best_score = 0
+
+        for ch in KnowledgeChunk.objects.all():
+            title_l = (ch.chunk_title or '').lower()
+            kw_l = (ch.keywords or '').lower()
+            body_l = (ch.content or '').lower()
+            score = sum(
+                3 if (t in title_l or t in kw_l) else (1 if t in body_l else 0)
+                for t in tokens
+            )
+            if score > best_score:
+                best_score = score
+                best_text = ch.content
+
+        for prod in ProductItem.objects.all():
+            name_l = (prod.name or '').lower()
+            desc_l = f"{prod.description or ''} {prod.highlight or ''} {prod.fee_structure or ''}".lower()
+            score = sum(
+                4 if t in name_l else (1 if t in desc_l else 0)
+                for t in tokens
+            )
+            if score > best_score:
+                best_score = score
+                best_text = (
+                    f"{prod.name}: {prod.description} "
+                    f"({prod.fee_structure}). {prod.highlight}".strip()
+                )
+
+        for faq in FaqItem.objects.filter(is_active=True).order_by('order'):
+            q_lower = faq.question.lower()
+            haystack = f'{q_lower} {faq.answer.lower()}'
+            score = sum(3 if t in q_lower else (1 if t in haystack else 0) for t in tokens)
+            if score > best_score:
+                best_score = score
+                best_text = faq.answer
+
+        if best_text and best_score >= 3:
+            return AIResponse(text=best_text, provider=self.name, model='db-faq-matcher')
 
         if any(k in lower for k in ('tier', 'limit', 'kyc')):
             return AIResponse(
@@ -312,29 +364,6 @@ class KnowledgeBaseProvider(BaseAIProvider):
                 provider=self.name,
                 model='db-faq-matcher',
             )
-
-        stop_words = {
-            'what', 'is', 'the', 'how', 'do', 'i', 'can', 'on', 'with', 'are', 'there', 'any',
-            'for', 'my', 'to', 'a', 'an', 'and', 'or', 'in', 'of', 'explain', 'tell', 'about',
-            'nigeria', 'nigerian', 'pidgin', 'english', 'axoora', 'please',
-        }
-        tokens = [
-            w for w in ''.join(c if c.isalnum() else ' ' for c in lower).split()
-            if len(w) > 2 and w not in stop_words
-        ]
-
-        best_faq = None
-        best_score = 0
-        for faq in FaqItem.objects.filter(is_active=True).order_by('order'):
-            q_lower = faq.question.lower()
-            haystack = f'{q_lower} {faq.answer.lower()}'
-            score = sum(3 if t in q_lower else (1 if t in haystack else 0) for t in tokens)
-            if score > best_score:
-                best_score = score
-                best_faq = faq
-
-        if best_faq and best_score >= 3:
-            return AIResponse(text=best_faq.answer, provider=self.name, model='db-faq-matcher')
 
         return AIResponse(
             text=(
