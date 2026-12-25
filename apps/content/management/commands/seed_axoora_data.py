@@ -1,6 +1,8 @@
 from django.core.management.base import BaseCommand
 from apps.content.models import HeroConfiguration, JournalArticle, FaqItem, MerchantStory, ProductItem
 from apps.waitlist.models import WaitlistLead
+from apps.chat.models import KnowledgeDocument
+from apps.chat.ai_engine.router import index_knowledge_document
 
 
 class Command(BaseCommand):
@@ -286,4 +288,55 @@ class Command(BaseCommand):
                 defaults=lead,
             )
         self.stdout.write(self.style.SUCCESS(f"✓ {len(sample_leads)} Sample waitlist leads seeded."))
+
+        # 7. Public-Safe AI Knowledge Base Playbooks (auto-indexed for RAG)
+        knowledge_docs = [
+            {
+                'slug': 'axoora-corporate-regulatory-standing',
+                'title': 'Axoora Corporate & Regulatory Credentials',
+                'category': 'security',
+                'content': (
+                    'AXOORA Financial Technologies Limited is incorporated in Nigeria under the Corporate Affairs Commission '
+                    '(CAC Registration: RC 9375796). Originally incorporated in February 2026 and rebranded to AXOORA Financial '
+                    'Technologies Ltd in April 2026, Axoora was built compliance-first from day one.\n\n'
+                    'Verified public registrations and licences:\n'
+                    '- CAC Registration: RC 9375796\n'
+                    '- SCUML (AML/CFT Registration): SC 151515497\n'
+                    '- NDPC (Nigeria Data Protection Commission): NDPC/DCP/14747\n'
+                    '- FCT Money Lenders Licences: MLK/W22/157/2026 & MLK/W22/107/2026\n'
+                    '- Regulated Banking Partner: Rubies Microfinance Bank Limited (CBN-licensed, NDIC-insured)\n\n'
+                    'Headquarters: Suite 08 Block C, Cappador Mall. 85 Aguiyi Ironsi Street Maitama. Abuja. '
+                    'Support Email: Support@axoora.ai | Official WhatsApp: 08138076729.'
+                ),
+                'is_active': True,
+            },
+            {
+                'slug': 'axoora-vision-leadership-and-products',
+                'title': 'Axoora Vision, Leadership & Product Ecosystem',
+                'category': 'general',
+                'content': (
+                    "Vision: To build Africa's most trusted, Sharia-friendly digital bank for everyday people and businesses.\n\n"
+                    'Management Team:\n'
+                    '- Engr. Khalil Sagir Koki — Founder & CEO\n'
+                    '- Salim Yakub Alhassan — Chief Technology Officer (CTO)\n'
+                    '- Bamidele Olanrewaju Osunrinade — Head of Finance\n'
+                    '- Pamela Ojiego — Chief Legal & Compliance\n'
+                    '- Emmanuel Adindu — Product Manager\n'
+                    '- Alice Olumide — Operations & Admin\n\n'
+                    'Product Pillars:\n'
+                    '- Personal & Axoora Lifestyle (Live): AI-powered banking, instant transfers, bills, Savings Spaces, Pay Circles, Automation Rules, cards, global eSIM, and Lifestyle bookings (flights, rides, events, hotels).\n'
+                    '- Axoora Business & Sharia-Compliant Financing (Coming Soon): Dedicated SME accounts plus working capital and asset financing (including solar panels, hybrid energy systems, and equipment) structured via the right Sharia-compliant investment vehicle per transaction — strictly zero compound interest.\n'
+                    '- POS & Aggregator Network (Coming Soon): Merchant & agent POS with aggregator fleet tools, sales-informed inventory financing, and a roadmap toward cardless biometric/fingerprint payments.\n'
+                    '- Payday Finance (Coming Soon): Accessible salary-backed financing.'
+                ),
+                'is_active': True,
+            },
+        ]
+        for kdoc in knowledge_docs:
+            doc_obj, _ = KnowledgeDocument.objects.update_or_create(
+                slug=kdoc['slug'],
+                defaults=kdoc,
+            )
+            index_knowledge_document(doc_obj)
+        self.stdout.write(self.style.SUCCESS(f"✓ {len(knowledge_docs)} AI Knowledge Base playbooks seeded & indexed."))
         self.stdout.write(self.style.SUCCESS("All Axoora initial platform data seeded successfully!"))
