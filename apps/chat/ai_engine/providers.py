@@ -15,7 +15,12 @@ def _http_json(
     timeout: int = 18,
 ) -> tuple[int, dict[str, Any] | None, str]:
     """Zero-dependency HTTP JSON helper using Python stdlib urllib."""
-    req_headers = {'Content-Type': 'application/json', **(headers or {})}
+    req_headers = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'User-Agent': 'AxooraBackend/1.0 (https://axoora.ai)',
+        **(headers or {}),
+    }
     data = json.dumps(payload).encode('utf-8') if payload is not None else None
     req = urllib.request.Request(
         url,
