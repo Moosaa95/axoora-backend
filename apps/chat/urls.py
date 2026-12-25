@@ -8,6 +8,7 @@ from .views import (
     ChatSessionListView,
     ChatSessionDetailView,
     RagQueryView,
+    ChatAIProviderConfigView,
 )
 
 urlpatterns = [
@@ -19,4 +20,5 @@ urlpatterns = [
     path('sessions/', ChatSessionListView.as_view(), name='admin-chat-sessions'),
     path('sessions/<uuid:session_id>/', ChatSessionDetailView.as_view(), name='admin-chat-session-detail'),
     path('rag/query/', RagQueryView.as_view(), name='rag-query'),
+    path('ai-config/', ChatAIProviderConfigView.as_view(), name='chat-ai-config'),
 ]

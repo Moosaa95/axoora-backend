@@ -287,3 +287,48 @@ class KnowledgeChunk(BaseModel):
     @classmethod
     def get_all_chunks(cls):
         return cls.objects.all().select_related('document')
+
+
+class AIProviderConfig(BaseModel):
+    """
+    Singleton configuration for the pluggable AI engine.
+    - mode='auto': automatically fails over through `fallback_order` (starting with `active_provider`).
+    - mode='pinned': locks routing to `active_provider` (with knowledge_base as last-resort safety net).
+    """
+    MODE_CHOICES = [
+        ('auto', 'Automatic Failover'),
+        ('pinned', 'Manual Provider Override'),
+    ]
+
+    mode: Any = models.CharField(max_length=20, choices=MODE_CHOICES, default='auto')
+    active_provider: Any = models.CharField(max_length=50, default='groq')
+    fallback_order: Any = models.JSONField(default=list, blank=True)
+    last_used_provider: Any = models.CharField(max_length=50, blank=True, default='')
+    last_used_model: Any = models.CharField(max_length=120, blank=True, default='')
+    provider_status: Any = models.JSONField(default=dict, blank=True)
+
+    objects: Any = models.Manager()
+
+    class Meta(BaseModel.Meta):
+        verbose_name = 'AI Provider Configuration'
+        verbose_name_plural = 'AI Provider Configuration'
+
+    def __str__(self):
+        return f"AI Engine ({self.mode} · active={self.active_provider})"
+
+    @classmethod
+    def get_config(cls):
+        from .ai_engine.router import DEFAULT_FALLBACK_ORDER
+
+        obj = cls.objects.first()
+        if not obj:
+            obj = cls.objects.create(
+                mode='auto',
+                active_provider='groq',
+                fallback_order=list(DEFAULT_FALLBACK_ORDER),
+                provider_status={},
+            )
+        elif not obj.fallback_order:
+            obj.fallback_order = list(DEFAULT_FALLBACK_ORDER)
+            obj.save(update_fields=['fallback_order', 'updated_at'])
+        return obj

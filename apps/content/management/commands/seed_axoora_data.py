@@ -64,58 +64,88 @@ class Command(BaseCommand):
             )
         self.stdout.write(self.style.SUCCESS(f"✓ {len(articles_data)} Journal articles seeded."))
 
-        # 3. FAQs
+        # 3. Official 10 AXOORA AI FAQs (replaces legacy seed FAQs)
         faqs_data = [
             {
-                'question': 'What is Axoora?',
-                'answer': 'Axoora is a Nigerian financial institution licensed by the Central Bank of Nigeria (CBN). Eligible deposits are insured by NDIC. We provide personal banking with Axoora AI, business accounts for shops, and POS solutions for agents.',
+                'question': 'What is AXOORA AI?',
+                'answer': 'AXOORA AI is your intelligent, AI-powered financial assistant that makes money management simple and affordable. You can chat naturally to send instant transfers, pay bills, track expenses, save smarter, access solar financing, get a global eSIM, or join group savings (Pay Circles)—all with transparent, competitive fees.',
                 'category': 'General',
                 'order': 1,
+                'is_active': True,
             },
             {
-                'question': 'Can I open an account or transfer money directly on this website?',
-                'answer': 'No. This website is how people meet Axoora. People do not open accounts or send money in the browser. You can join our priority waitlist to be notified when live, download our mobile app, or bank with Axoora AI on WhatsApp.',
-                'category': 'General',
-                'order': 2,
-            },
-            {
-                'question': 'What does "Bank with Axoora AI on WhatsApp" mean?',
-                'answer': 'Our official WhatsApp channel (+234 911 000 2966) is Axoora AI on WhatsApp — personal banking built so you can send money, check balances, save, and ask questions directly in a chat just as you would in the app.',
-                'category': 'Personal & Cards',
-                'order': 3,
-            },
-            {
-                'question': 'How fast do money transfers settle across Nigerian banks?',
-                'answer': 'Transfers execute over direct NIBSS Instant Payment (NIP) rails with dual-redundant routing, settling in under 3 seconds with idempotent zero-double-debit safety.',
-                'category': 'Personal & Cards',
-                'order': 4,
-            },
-            {
-                'question': 'Will Axoora ever ask for my PIN or password?',
-                'answer': 'NEVER. We will never ask for your PIN, OTP, BVN, or password on this website, on WhatsApp, or by phone. If anyone asks you for a PIN pretending to be Axoora, notify support@axoora.ai immediately.',
+                'question': 'Is AXOORA AI safe and secure?',
+                'answer': 'Yes, AXOORA AI is highly secure. We protect your data and funds using bank-grade encryption on every transaction, biometric authentication (Face ID/fingerprint), and real-time AI-powered fraud detection. All banking services are provided in partnership with Rubies Microfinance Bank Limited, a CBN-licensed and NDIC-insured institution.',
                 'category': 'Security',
+                'order': 2,
+                'is_active': True,
+            },
+            {
+                'question': 'How do I save with AXOORA?',
+                'answer': 'Our AI assistant makes saving easy with personalized insights, automations (like round-ups and scheduled transfers), goal suggestions, and lock options (time-based or amount-goal) to help you secure funds for milestones. For groups, you can create or join Pay Circles to save and track contributions transparently with friends, family, or colleagues.',
+                'category': 'Savings & Ajo',
+                'order': 3,
+                'is_active': True,
+            },
+            {
+                'question': 'Can I pay my bills on AXOORA?',
+                'answer': 'Yes! You can pay all your bills instantly via chat commands or the bills menu. We support airtime and data top-ups (MTN, Airtel, Glo, 9mobile), electricity tokens (IKEDC, EKEDC, etc.), cable TV subscriptions (DSTV, GOTV, StarTimes), and other services with full transparency and no hidden fees.',
+                'category': 'Sending Money',
+                'order': 4,
+                'is_active': True,
+            },
+            {
+                'question': 'What are the transaction limits?',
+                'answer': 'Limits are tier-based depending on your KYC level:\n• Tier 1 (Basic): Daily limit of ₦50,000\n• Tier 2 (Standard — BVN and NIN verified): Daily limit of ₦200,000\n• Tier 3 (Full KYC — including address verification): Daily limit of ₦5,000,000\nYou can upgrade your tier in the app by submitting your government-issued ID, BVN, and proof of address. Tier 3 customers may also request a higher single transfer limit by completing an in-app verification process.',
+                'category': 'Account & Limits',
                 'order': 5,
+                'is_active': True,
             },
             {
-                'question': 'What is Save and Earn, and is it interest-based?',
-                'answer': 'Save and Earn means putting money aside and receiving a return that is strictly Islamic-compliant — no interest, no riba. Returns are generated through ethical asset-backed trade principles.',
-                'category': 'Save and Earn',
+                'question': 'How do automations work?',
+                'answer': 'You can schedule recurring transfers, automated bill payments, or set up round-up savings. Simply choose your frequency, amount, and source account in the app or chat "Set up automation." You\'ll receive pre-execution notifications and can edit or pause any automation at any time.',
+                'category': 'Sending Money',
                 'order': 6,
+                'is_active': True,
             },
             {
-                'question': 'What happens if a POS terminal encounters poor cellular signal?',
-                'answer': 'The Axoora Apex POS terminal is built with dual active 4G SIM slots (MTN and Airtel/Glo) that auto-failover without dropping a transaction.',
-                'category': 'Business & POS',
+                'question': 'What currencies can I use?',
+                'answer': 'AXOORA AI primarily supports Nigerian Naira (₦) for local transfers, bills, and wallets. For international travel, our built-in global eSIM feature allows you to buy high-speed travel data plans for over 190 countries using your Naira balance.',
+                'category': 'General',
                 'order': 7,
+                'is_active': True,
+            },
+            {
+                'question': 'Are there any hidden fees?',
+                'answer': 'No, we believe in complete transparency. All transaction costs, transfer fees, applicable stamp duty, and bill payment charges are clearly displayed upfront before you confirm any payment, so you always know exactly what will be debited.',
+                'category': 'Fees & Transfers',
+                'order': 8,
+                'is_active': True,
+            },
+            {
+                'question': 'Can I use AXOORA for business?',
+                'answer': 'Yes! You can apply to become an approved AXOORA Merchant directly in the app or by emailing support@axoora.ai. Once verified, you can accept secure payments from customers via @username or QR scan, and access a dedicated admin dashboard to manage sales, payouts, and analytics.',
+                'category': 'Business',
+                'order': 9,
+                'is_active': True,
+            },
+            {
+                'question': 'How do I get started?',
+                'answer': 'Download the AXOORA AI app on iOS or Android, sign up with your phone number or email, and get your dedicated account number instantly. From there, you can start using all standard app features or chatting with the AI. To unlock higher transaction limits, complete identity verification (BVN, NIN, and proof of address) at your convenience.',
+                'category': 'Account & Limits',
+                'order': 10,
+                'is_active': True,
             },
         ]
 
+        official_questions = [item['question'] for item in faqs_data]
+        FaqItem.objects.exclude(question__in=official_questions).delete()
         for item in faqs_data:
             FaqItem.objects.update_or_create(
                 question=item['question'],
                 defaults=item,
             )
-        self.stdout.write(self.style.SUCCESS(f"✓ {len(faqs_data)} FAQ items seeded."))
+        self.stdout.write(self.style.SUCCESS(f"✓ {len(faqs_data)} official FAQ items seeded."))
 
         # 4. Merchant Stories
         stories_data = [

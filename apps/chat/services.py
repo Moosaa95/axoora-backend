@@ -2,10 +2,10 @@ import re
 import urllib.parse
 from django.utils import timezone
 from .models import ChatSession, ChatMessage, ChatKnowledgeRule
-from .rag import retrieve_relevant_chunks, generate_rag_answer
+from .ai_engine import AIEngineRouter
 
-WHATSAPP_SUPPORT_PHONE = '2349110002966'
-OFFICE_LOCATION = 'Suite 08 Block C, Cappador Mall. 85 Aguiyi Ironsi Street Maitama, Abuja'
+WHATSAPP_SUPPORT_PHONE = '2348138076729'
+OFFICE_LOCATION = 'Suite 08 Block C, Cappador Mall. 85 Aguiyi Ironsi Street Maitama. Abuja'
 
 # Keywords that indicate the customer specifically wants to speak with an actual human
 HUMAN_ESCALATION_KEYWORDS = [
@@ -107,55 +107,32 @@ def generate_ai_response(session: ChatSession, user_text: str):
 
         return reply_text, suggested_actions, True
 
-    # 3. Conversational greetings & gratitude
-    if re.match(r'^(hi|hello|hey|good\s*(morning|afternoon|evening)|salam|assalamu\s*alaikum|how\s*far|yo)\b[\s!?.]*$', user_lower):
-        greeting_reply = (
-            "Hello! Welcome to Axoora Priority Support. I can help you open a ₦0-fee personal or business account, "
-            "order a Dual-SIM Apex POS terminal, check a tracking code (e.g. AX-...), or connect you with a live support officer. "
-            "What would you like to explore?"
-        )
-        greeting_actions = [
-            {"label": "Apex POS Terminal", "action": "quick_reply", "text": "Tell me about the Apex POS terminal", "primary": True},
-            {"label": "Zero Transfer Fees", "action": "quick_reply", "text": "Are personal transfers really 0 naira?"},
-            {"label": "WhatsApp Banking", "action": "quick_reply", "text": "How does WhatsApp banking work?"},
-            {"label": "👤 Talk to Human Agent", "action": "escalate_human"},
-        ]
-        return greeting_reply, greeting_actions, False
-
-    if re.match(r'^(thanks|thank\s*you|appreciate|jazakallah|ese|nagode|ok\s*thanks)\b', user_lower):
-        return (
-            "You're very welcome! Let me know if you need anything else regarding your account, Apex POS, or WhatsApp banking.",
-            [
-                {"label": "Open Account / Waitlist", "action": "open_waitlist", "primary": True},
-                {"label": "👤 Talk to Human Agent", "action": "escalate_human"},
-            ],
-            False,
-        )
-
-    # 4. Check active ChatKnowledgeRule models from DB for exact overrides
+    # 3. Check active ChatKnowledgeRule models from DB for exact admin overrides
     for rule in ChatKnowledgeRule.get_active_rules():
         keywords = [k.strip().lower() for k in rule.keywords.split(',') if k.strip()]
         if any(kw in user_lower for kw in keywords):
-            return rule.response_text, rule.suggested_actions, False
+            return rule.response_text, rule.suggested_actions, False, 'knowledge_rule', 'admin-rule', []
 
-    # 5. RAG Pipeline: Retrieve top relevant chunks from indexed documents, live FAQs, and live products
-    retrieved_chunks = retrieve_relevant_chunks(user_text, top_k=3)
+    # 4. Build recent session history (excluding the message just saved) and invoke pluggable AI Engine
+    recent_messages = list(session.messages.order_by('-created_at')[:10])
+    recent_messages.reverse()
+    history: list[dict[str, str]] = []
+    for msg in recent_messages[:-1]:
+        if msg.sender == 'user':
+            history.append({'role': 'user', 'content': msg.text})
+        elif msg.sender in ('bot', 'ai'):
+            history.append({'role': 'assistant', 'content': msg.text})
 
-    if retrieved_chunks:
-        rag_answer, sources, suggested_actions = generate_rag_answer(user_text, retrieved_chunks)
-        return rag_answer, suggested_actions, False
-
-    # 6. Fallback when query is outside banking knowledge scope
-    fallback_reply = (
-        "Thank you for contacting Axoora Priority Support. "
-        "I am Axoora's AI Concierge. I can answer questions about our ₦0 fee accounts, Apex 4G POS terminals, "
-        "WhatsApp AI banking, non-interest Save & Earn, and application tracking codes. "
-        "If you would like to speak directly with an actual human support agent, just click 'Talk to Human Agent' below!"
-    )
-    fallback_actions = [
-        {"label": "👤 Talk to Human Agent", "action": "escalate_human", "primary": True},
-        {"label": "Apex POS Terminal", "action": "quick_reply", "text": "Tell me about the Apex POS terminal"},
-        {"label": "Zero Transfer Fees", "action": "quick_reply", "text": "Are personal transfers really 0 naira?"},
-        {"label": "WhatsApp Banking", "action": "quick_reply", "text": "How does WhatsApp banking work?"},
+    ai_result, fallback_errors = AIEngineRouter.generate(history, user_text)
+    suggested_actions = [
+        {"label": "Get the App", "action": "open_app"},
+        {"label": "Talk to Human Agent", "action": "escalate_human"},
     ]
-    return fallback_reply, fallback_actions, False
+    return (
+        ai_result.text or 'Thank you for contacting Axoora! How can we help you today?',
+        suggested_actions,
+        False,
+        ai_result.provider,
+        ai_result.model,
+        fallback_errors,
+    )

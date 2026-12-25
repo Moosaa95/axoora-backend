@@ -4,8 +4,9 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import permissions, status
 from ..common.pagination import paginate_queryset
-from .models import ChatSession, ChatMessage
+from .models import ChatSession, ChatMessage, AIProviderConfig
 from .enums import ChatStatus, MessageSender
+from .ai_engine import AIEngineRouter, PROVIDER_REGISTRY
 from .serializers import (
     ChatMessageSerializer,
     ChatSessionSerializer,
@@ -72,8 +73,13 @@ class ChatSendMessageView(APIView):
                 "reply": ChatMessageSerializer(reply_msg).data,
             })
 
-        # 4. Generate AI response (RAG grounded answering or human escalation)
-        reply_text, suggested_actions, is_escalation = generate_ai_response(session, data['text'])
+        # 4. Generate AI response via pluggable AI engine (or human escalation)
+        ai_out = generate_ai_response(session, data['text'])
+        if len(ai_out) == 6:
+            reply_text, suggested_actions, is_escalation, provider_name, model_name, fallback_errors = ai_out
+        else:
+            reply_text, suggested_actions, is_escalation = ai_out
+            provider_name, model_name, fallback_errors = 'escalation', '', []
 
         reply_msg = ChatMessage.create_message(
             session=session,
@@ -87,6 +93,9 @@ class ChatSendMessageView(APIView):
             "session_id": str(session.session_id),
             "ticket_code": session.ticket_code,
             "status": session.status,
+            "provider": provider_name,
+            "model": model_name,
+            "fallback_reason": " | ".join(fallback_errors) if fallback_errors else None,
             "reply": ChatMessageSerializer(reply_msg).data,
         })
 
@@ -384,3 +393,60 @@ class RagQueryView(APIView):
             "retrieved_chunks": chunks,
             "suggested_actions": suggested_actions,
         })
+
+
+class ChatAIProviderConfigView(APIView):
+    """
+    Staff/Admin control plane for the pluggable AI engine.
+    - GET: inspect active mode ('auto' | 'pinned'), active provider, fallback order, and provider health.
+    - PATCH: switch mode, pin a specific provider, or reorder fallback priority in 1 click.
+    """
+    permission_classes = [permissions.AllowAny]
+
+    def _serialize(self, config: AIProviderConfig) -> dict[str, Any]:
+        providers = []
+        status_map = config.provider_status or {}
+        for info in AIEngineRouter.list_providers():
+            p_status = status_map.get(info['name'], {})
+            providers.append({
+                **info,
+                'health': p_status.get('status', 'ready' if info['configured'] else 'unconfigured'),
+                'last_model': p_status.get('model', ''),
+                'last_error': p_status.get('last_error', ''),
+                'last_success_at': p_status.get('last_success_at'),
+                'last_error_at': p_status.get('last_error_at'),
+            })
+        return {
+            'mode': config.mode,
+            'active_provider': config.active_provider,
+            'fallback_order': config.fallback_order,
+            'last_used_provider': config.last_used_provider,
+            'last_used_model': config.last_used_model,
+            'providers': providers,
+        }
+
+    def get(self, request):
+        config = AIProviderConfig.get_config()
+        return Response(self._serialize(config))
+
+    def patch(self, request):
+        config = AIProviderConfig.get_config()
+        req_data: dict[str, Any] = cast(dict[str, Any], request.data)
+        valid_providers = set(PROVIDER_REGISTRY.keys())
+
+        mode = req_data.get('mode')
+        if mode in ('auto', 'pinned'):
+            config.mode = mode
+
+        active_provider = req_data.get('active_provider')
+        if active_provider in valid_providers:
+            config.active_provider = active_provider
+
+        fallback_order = req_data.get('fallback_order')
+        if isinstance(fallback_order, list):
+            cleaned = [p for p in fallback_order if p in valid_providers]
+            if cleaned:
+                config.fallback_order = cleaned
+
+        config.save()
+        return Response({'success': True, 'data': self._serialize(config)})
