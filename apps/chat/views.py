@@ -4,9 +4,10 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import permissions, status
 from ..common.pagination import paginate_queryset
-from .models import ChatSession, ChatMessage, AIProviderConfig
-from .enums import ChatStatus, MessageSender
+from .models import ChatSession, ChatMessage, AIProviderConfig, KnowledgeDocument
+from .enums import ChatStatus, MessageSender, KnowledgeCategory
 from .ai_engine import AIEngineRouter, PROVIDER_REGISTRY
+from .ai_engine.router import index_knowledge_document
 from .serializers import (
     ChatMessageSerializer,
     ChatSessionSerializer,
@@ -450,3 +451,192 @@ class ChatAIProviderConfigView(APIView):
 
         config.save()
         return Response({'success': True, 'data': self._serialize(config)})
+
+
+class ChatKnowledgeDocumentListCreateView(APIView):
+    """List or create AI Knowledge Base playbooks / SOPs (auto-indexed for RAG)."""
+    permission_classes = [permissions.AllowAny]
+
+    def _serialize(self, doc: KnowledgeDocument) -> dict[str, Any]:
+        return {
+            'id': str(doc.id),
+            'title': doc.title,
+            'slug': doc.slug,
+            'category': doc.category,
+            'content': doc.content,
+            'source_url': doc.source_url,
+            'is_active': doc.is_active,
+            'chunks_count': doc.chunks.count(),
+            'updated_at': doc.updated_at.isoformat() if doc.updated_at else None,
+        }
+
+    def get(self, request):
+        docs = KnowledgeDocument.objects.all().order_by('-updated_at')
+        return Response({'results': [self._serialize(d) for d in docs]})
+
+    def post(self, request):
+        from django.utils.text import slugify
+        import uuid
+
+        req_data: dict[str, Any] = cast(dict[str, Any], request.data)
+        title = str(req_data.get('title', '')).strip()
+        content = str(req_data.get('content', '')).strip()
+        category = str(req_data.get('category', KnowledgeCategory.GENERAL)).strip() or KnowledgeCategory.GENERAL
+
+        if not title or not content:
+            return Response({'error': 'Title and content are required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        valid_cats = {c[0] for c in KnowledgeCategory.choices}
+        if category not in valid_cats:
+            category = KnowledgeCategory.GENERAL
+
+        base_slug = slugify(title)[:220] or 'axoora-doc'
+        slug = base_slug
+        if KnowledgeDocument.objects.filter(slug=slug).exists():
+            slug = f"{base_slug}-{str(uuid.uuid4())[:6]}"
+
+        doc = KnowledgeDocument.objects.create(
+            title=title,
+            slug=slug,
+            category=category,
+            content=content,
+            source_url=str(req_data.get('source_url', '')).strip(),
+            is_active=True,
+        )
+        index_knowledge_document(doc)
+        return Response({'success': True, 'data': self._serialize(doc)}, status=status.HTTP_201_CREATED)
+
+
+class ChatKnowledgeDocumentDetailView(APIView):
+    """Update, toggle, or delete an AI Knowledge Base document."""
+    permission_classes = [permissions.AllowAny]
+
+    def patch(self, request, doc_id):
+        doc = KnowledgeDocument.get_by_id(doc_id)
+        if not doc:
+            return Response({'error': 'Knowledge document not found.'}, status=status.HTTP_404_NOT_FOUND)
+        req_data: dict[str, Any] = cast(dict[str, Any], request.data)
+        for field in ('title', 'content', 'category', 'source_url', 'is_active'):
+            if field in req_data:
+                setattr(doc, field, req_data[field])
+        doc.save()
+        index_knowledge_document(doc)
+        return Response({
+            'success': True,
+            'data': {
+                'id': str(doc.id),
+                'title': doc.title,
+                'slug': doc.slug,
+                'category': doc.category,
+                'content': doc.content,
+                'is_active': doc.is_active,
+                'chunks_count': doc.chunks.count(),
+                'updated_at': doc.updated_at.isoformat() if doc.updated_at else None,
+            },
+        })
+
+    def delete(self, request, doc_id):
+        deleted = KnowledgeDocument.delete_by_id(doc_id)
+        if not deleted:
+            return Response({'error': 'Knowledge document not found.'}, status=status.HTTP_404_NOT_FOUND)
+        return Response({'success': True})
+
+
+class ChatTeachAIView(APIView):
+    """
+    1-Click 'Teach AI This Answer': saves a verified Q&A into the live
+    Knowledge Base (and indexes it immediately for RAG) so Axoora AI answers
+    it accurately on the very next chat.
+    """
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        from django.utils.text import slugify
+        import uuid
+
+        req_data: dict[str, Any] = cast(dict[str, Any], request.data)
+        question = str(req_data.get('question', '')).strip()
+        answer = str(req_data.get('answer', '')).strip()
+        category = str(req_data.get('category', KnowledgeCategory.GENERAL)).strip() or KnowledgeCategory.GENERAL
+
+        if not question or not answer:
+            return Response({'error': 'Question and answer are required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        valid_cats = {c[0] for c in KnowledgeCategory.choices}
+        if category not in valid_cats:
+            category = KnowledgeCategory.GENERAL
+
+        base_slug = slugify(f"taught-{question}")[:220] or f"taught-{str(uuid.uuid4())[:6]}"
+        slug = base_slug
+        if KnowledgeDocument.objects.filter(slug=slug).exists():
+            slug = f"{base_slug}-{str(uuid.uuid4())[:6]}"
+
+        doc = KnowledgeDocument.objects.create(
+            title=question[:250],
+            slug=slug,
+            category=category,
+            content=f"Customer Question: {question}\n\nVerified Axoora Answer: {answer}",
+            is_active=True,
+        )
+        chunks = index_knowledge_document(doc)
+        return Response(
+            {
+                'success': True,
+                'data': {
+                    'id': str(doc.id),
+                    'title': doc.title,
+                    'chunks_count': chunks,
+                },
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ChatMessageFeedbackView(APIView):
+    """
+    POST: Record thumbs-up ('up') or thumbs-down ('down') on an AI message.
+    GET: Return recent thumbs-down AI messages + the user question that triggered them ('Needs Training' queue).
+    """
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        bad_msgs = (
+            ChatMessage.objects.select_related('session')
+            .filter(feedback='down')
+            .order_by('-updated_at')[:25]
+        )
+        items = []
+        for msg in bad_msgs:
+            # Find the preceding customer question in this session
+            prev_user = (
+                ChatMessage.objects.filter(
+                    session=msg.session,
+                    sender=MessageSender.USER,
+                    created_at__lte=msg.created_at,
+                )
+                .order_by('-created_at')
+                .first()
+            )
+            items.append({
+                'id': str(msg.id),
+                'session_id': str(msg.session_id),
+                'ticket_code': msg.session.ticket_code,
+                'question': prev_user.text if prev_user else msg.session.issue_summary or 'Customer inquiry',
+                'ai_reply': msg.text,
+                'created_at': msg.created_at.isoformat() if msg.created_at else None,
+            })
+        return Response({'results': items})
+
+    def post(self, request):
+        req_data: dict[str, Any] = cast(dict[str, Any], request.data)
+        msg_id = req_data.get('message_id')
+        rating = str(req_data.get('feedback', '')).strip().lower()
+        if not msg_id or rating not in ('up', 'down'):
+            return Response({'error': 'message_id and feedback (up|down) are required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        msg = ChatMessage.get_by_id(msg_id)
+        if not msg:
+            return Response({'error': 'Message not found.'}, status=status.HTTP_404_NOT_FOUND)
+        msg.feedback = rating
+        msg.save(update_fields=['feedback', 'updated_at'])
+        return Response({'success': True, 'message_id': str(msg.id), 'feedback': msg.feedback})

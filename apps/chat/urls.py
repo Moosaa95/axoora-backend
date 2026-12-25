@@ -9,6 +9,10 @@ from .views import (
     ChatSessionDetailView,
     RagQueryView,
     ChatAIProviderConfigView,
+    ChatKnowledgeDocumentListCreateView,
+    ChatKnowledgeDocumentDetailView,
+    ChatTeachAIView,
+    ChatMessageFeedbackView,
 )
 
 urlpatterns = [
@@ -21,4 +25,8 @@ urlpatterns = [
     path('sessions/<uuid:session_id>/', ChatSessionDetailView.as_view(), name='admin-chat-session-detail'),
     path('rag/query/', RagQueryView.as_view(), name='rag-query'),
     path('ai-config/', ChatAIProviderConfigView.as_view(), name='chat-ai-config'),
+    path('knowledge/', ChatKnowledgeDocumentListCreateView.as_view(), name='chat-knowledge-list'),
+    path('knowledge/<uuid:doc_id>/', ChatKnowledgeDocumentDetailView.as_view(), name='chat-knowledge-detail'),
+    path('teach/', ChatTeachAIView.as_view(), name='chat-teach-ai'),
+    path('feedback/', ChatMessageFeedbackView.as_view(), name='chat-message-feedback'),
 ]

@@ -177,6 +177,7 @@ class ChatMessage(BaseModel):
     text: Any = models.TextField()
     suggested_actions: Any = models.JSONField(default=list, blank=True)
     is_escalation_trigger: Any = models.BooleanField(default=False)
+    feedback: Any = models.CharField(max_length=10, blank=True, default='', db_index=True)
 
     objects: Any = models.Manager()
 
