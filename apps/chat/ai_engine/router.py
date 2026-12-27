@@ -155,13 +155,13 @@ def build_axoora_system_prompt(user_message: str = '') -> str:
         else ''
     )
 
-    ios_url = site_settings.get('appStoreUrl') or 'https://testflight.apple.com/join/GJ4CJBpM'
+    ios_url = site_settings.get('appStoreUrl') or 'https://apps.apple.com/ng/app/axoora-ai/id6772727620'
     android_url = site_settings.get('googlePlayUrl') or 'https://play.google.com/store/apps/details?id=com.axoora.ai'
-    wa_num = site_settings.get('whatsappNumber') or '08138076729'
-    support_email = site_settings.get('supportEmail') or 'Support@axoora.ai'
+    wa_num = site_settings.get('whatsappNumber') or '+234 813 807 6729'
+    support_email = site_settings.get('supportEmail') or 'support@axoora.ai'
     office_address = (
         site_settings.get('officeAddress')
-        or 'Suite 08 Block C, Cappador Mall. 85 Aguiyi Ironsi Street Maitama. Abuja'
+        or 'Suite 08, Block C, Cappador Mall, 85 Aguiyi Ironsi Street, Maitama, Abuja'
     )
 
     return f"""You are AXOORA AI, the official conversational financial assistant for Axoora Financial Technologies Limited in Nigeria.
