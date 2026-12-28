@@ -179,3 +179,93 @@ class WaitlistLead(BaseModel, UUIDReferenceModel):
             lead.delete()
             return True
         return False
+
+
+APPROVED_EARLY_ACCESS_PRODUCTS = [
+    'Personal & Lifestyle Banking',
+    'Business Banking',
+    'Biometric POS & Agent Network',
+    'Business Finance',
+    'Payday Finance',
+]
+
+
+class EarlyAccessWaitlist(BaseModel):
+    """
+    Spec V1.2 Waitlist & Early Access registration model.
+    Deduplicates gracefully on unique E.164 `phone_e164` via upsert.
+    """
+    full_name: Any = models.CharField(max_length=120)
+    phone_e164: Any = models.CharField(max_length=20, unique=True, db_index=True)
+    whatsapp_e164: Any = models.CharField(max_length=20)
+    same_as_phone: Any = models.BooleanField(default=True)
+    products_of_interest: Any = models.JSONField(default=list)
+    privacy_notice_version: Any = models.CharField(max_length=32, default='2026-12')
+    source_url: Any = models.CharField(max_length=500, blank=True, default='')
+    utm_params: Any = models.JSONField(default=dict, blank=True)
+    ip_address: Any = models.GenericIPAddressField(null=True, blank=True)
+
+    objects: Any = models.Manager()
+
+    class Meta(BaseModel.Meta):
+        ordering = ['-created_at']
+        verbose_name = 'Early Access Registration'
+        verbose_name_plural = 'Early Access Registrations'
+
+    def __str__(self):
+        return f"{self.full_name} ({self.phone_e164})"
+
+    @classmethod
+    def upsert_registration(
+        cls,
+        *,
+        full_name: str,
+        phone_e164: str,
+        whatsapp_e164: str,
+        same_as_phone: bool,
+        products_of_interest: list[str],
+        privacy_notice_version: str = '2026-12',
+        source_url: str = '',
+        utm_params: dict[str, Any] | None = None,
+        ip_address: str | None = None,
+    ):
+        """
+        Graceful upsert on `phone_e164`:
+        If the phone number already exists, merge `products_of_interest` and
+        update `whatsapp_e164` + metadata without throwing a duplicate error.
+        """
+        existing = cls.objects.filter(phone_e164=phone_e164).first()
+        if existing:
+            merged_products = list(existing.products_of_interest or [])
+            for p in products_of_interest:
+                if p not in merged_products:
+                    merged_products.append(p)
+            existing.full_name = full_name
+            existing.whatsapp_e164 = whatsapp_e164
+            existing.same_as_phone = same_as_phone
+            existing.products_of_interest = merged_products
+            if privacy_notice_version:
+                existing.privacy_notice_version = privacy_notice_version
+            if source_url:
+                existing.source_url = source_url[:500]
+            if utm_params:
+                merged_utm = dict(existing.utm_params or {})
+                merged_utm.update(utm_params)
+                existing.utm_params = merged_utm
+            if ip_address:
+                existing.ip_address = ip_address
+            existing.save()
+            return existing, False
+
+        obj = cls.objects.create(
+            full_name=full_name,
+            phone_e164=phone_e164,
+            whatsapp_e164=whatsapp_e164,
+            same_as_phone=same_as_phone,
+            products_of_interest=products_of_interest,
+            privacy_notice_version=privacy_notice_version or '2026-12',
+            source_url=(source_url or '')[:500],
+            utm_params=utm_params or {},
+            ip_address=ip_address,
+        )
+        return obj, True
