@@ -77,6 +77,24 @@ def _fire_async_webhook(payload: dict[str, Any]) -> None:
     threading.Thread(target=_send, daemon=True).start()
 
 
+def _get_configured_waitlist_products() -> list[str]:
+    """Read admin-configured Coming Soon waitlist products from HeroConfiguration, with safe defaults."""
+    try:
+        from apps.content.models import HeroConfiguration
+
+        hero = HeroConfiguration.get_singleton()
+        page_heroes = hero.page_heroes if isinstance(hero.page_heroes, dict) else {}
+        site_settings = page_heroes.get('_site_settings') or {}
+        configured = site_settings.get('waitlistProducts')
+        if isinstance(configured, list):
+            cleaned = [str(p).strip()[:100] for p in configured if str(p).strip()]
+            if cleaned:
+                return list(dict.fromkeys(cleaned))
+    except Exception:
+        pass
+    return list(APPROVED_EARLY_ACCESS_PRODUCTS)
+
+
 def _serialize_early_access(entry: EarlyAccessWaitlist) -> dict[str, Any]:
     return {
         'id': str(entry.id),
@@ -133,7 +151,7 @@ class EarlyAccessWaitlistView(APIView):
 
         return Response({
             'count': len(results),
-            'approved_products': APPROVED_EARLY_ACCESS_PRODUCTS,
+            'approved_products': _get_configured_waitlist_products(),
             'results': results,
         })
 
@@ -211,15 +229,18 @@ class EarlyAccessWaitlistView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        # 7. Validate Products of Interest (>= 1 exact approved product)
+        # 7. Validate Products of Interest (>= 1 non-empty product, configurable by admin)
         raw_products = req_data.get('products_of_interest')
         if not isinstance(raw_products, list):
             return Response(
                 {'error': 'Please select at least one product of interest.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        approved_set = set(APPROVED_EARLY_ACCESS_PRODUCTS)
-        products = list(dict.fromkeys([str(p).strip() for p in raw_products if str(p).strip() in approved_set]))
+        products = list(dict.fromkeys([
+            str(p).strip()[:100]
+            for p in raw_products
+            if isinstance(p, str) and 2 <= len(str(p).strip()) <= 100
+        ]))[:10]
         if not products:
             return Response(
                 {'error': 'Please select at least one valid product of interest.'},

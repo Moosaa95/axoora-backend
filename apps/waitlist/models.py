@@ -182,7 +182,6 @@ class WaitlistLead(BaseModel, UUIDReferenceModel):
 
 
 APPROVED_EARLY_ACCESS_PRODUCTS = [
-    'Personal & Lifestyle Banking',
     'Business Banking',
     'Biometric POS & Agent Network',
     'Business Finance',
