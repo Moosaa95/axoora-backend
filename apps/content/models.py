@@ -46,33 +46,119 @@ def default_onboarding_steps() -> list[dict[str, str]]:
     ]
 
 
+def default_page_heroes() -> dict[str, dict[str, str]]:
+    return {
+        'personal': {
+            'tag': 'Personal',
+            'headline': 'Your Everyday Money, Finally In One Place.',
+            'subheadline': 'One account for your daily spending, another for your savings, a physical and virtual card that actually works, and group contributions that track themselves.',
+            'cta_primary': 'Get the app',
+            'cta_secondary': 'Start on WhatsApp',
+            'route': '/personal',
+        },
+        'business': {
+            'tag': 'Business',
+            'headline': 'Pay Everyone at Once. From One File.',
+            'subheadline': 'Upload a list, fix the rows that fail, and send the rest. On the account you already have.',
+            'cta_primary': 'Get the app',
+            'cta_secondary': 'Start on WhatsApp',
+            'route': '/business',
+        },
+        'payouts': {
+            'tag': 'Payouts',
+            'headline': 'Two Ways In. One Run Out.',
+            'subheadline': 'Type the rows yourself, or bring a CSV. Either way the batch is checked before it moves.',
+            'cta_primary': 'Get the app',
+            'cta_secondary': 'Start on WhatsApp',
+            'route': '/payouts',
+        },
+        'cards': {
+            'tag': 'Cards',
+            'headline': 'The Card That Actually Works When You Need It.',
+            'subheadline': 'A physical card for Lagos traffic and POS withdrawals, virtual naira for local subscriptions, and dollar cards that never decline on Spotify, Apple, or AWS.',
+            'cta_primary': 'Request Card',
+            'cta_secondary': 'Start on WhatsApp',
+            'route': '/cards',
+        },
+        'savings': {
+            'tag': 'Savings',
+            'headline': 'Save With Purpose. Earn Without Surprises.',
+            'subheadline': 'Lock funds away for up to 14% p.a., run digital thrift circles with friends, and grow your emergency buffer without hidden account maintenance fees.',
+            'cta_primary': 'Start Saving Today',
+            'cta_secondary': 'Start on WhatsApp',
+            'route': '/savings',
+        },
+        'pricing': {
+            'tag': 'Pricing',
+            'headline': 'What a Run Costs.',
+            'subheadline': 'Bulk transfers are priced per recipient, not per batch. The figures are not set yet.',
+            'cta_primary': 'Get the app',
+            'cta_secondary': 'Start on WhatsApp',
+            'route': '/pricing',
+        },
+        'security': {
+            'tag': 'Security',
+            'headline': 'You Always Know Where Your Money Is.',
+            'subheadline': 'Every payment is approved by you. Every failure says whether you were charged.',
+            'cta_primary': 'Get the app',
+            'cta_secondary': 'Start on WhatsApp',
+            'route': '/security',
+        },
+        'fees': {
+            'tag': 'Fees',
+            'headline': "What You Pay. What You Don't.",
+            'subheadline': 'No hidden maintenance, no mysterious SMS alert charges, and zero surprise debits. Every fee is stated in plain numbers before you confirm.',
+            'cta_primary': 'View Fee Breakdown',
+            'cta_secondary': 'Start on WhatsApp',
+            'route': '/fees',
+        },
+        'help': {
+            'tag': 'Help',
+            'headline': 'Need a Hand?',
+            'subheadline': 'Search for the thing you are stuck on, or start a chat in the app.',
+            'cta_primary': 'Live Chat',
+            'cta_secondary': 'WhatsApp Support',
+            'route': '/help',
+        },
+        'about': {
+            'tag': 'About',
+            'headline': 'Built from Lagos. For the Way Africans Move Money.',
+            'subheadline': "Axoora was created because moving money in Africa shouldn't feel like a daily battle with network timeouts, hidden deductions, and unresponsive support queues.",
+            'cta_primary': 'Read Our Mission',
+            'cta_secondary': 'Join the Team',
+            'route': '/about',
+        },
+    }
+
+
 class HeroConfiguration(BaseModel):
     headline_business: Any = models.CharField(
         max_length=255,
-        default='Money, simplified for the street.',
+        default='Pay Everyone at Once. From One File.',
     )
     subheadline_business: Any = models.TextField(
-        default='One dedicated Nigerian account for your personal money, one for your store, and a dual-SIM Apex POS that settles transfers in 0 seconds.',
+        default='Upload a list, fix the rows that fail, and send the rest. On the account you already have.',
     )
     headline_personal: Any = models.CharField(
         max_length=255,
-        default='Your AI financial concierge.',
+        default='Your Everyday Money, Finally In One Place.',
     )
     subheadline_personal: Any = models.TextField(
-        default='Bank safely on WhatsApp, split group contributions with Paycircle, and keep your savings halal with zero interest and zero hidden charges.',
+        default='One account for your daily spending, another for your savings, a physical and virtual card that actually works, and group contributions that track themselves.',
     )
     announcement_ticker: Any = models.CharField(
         max_length=255,
         default='⚡ CBN Approved Dual-SIM Apex POS Batch 2 Now Dispatching Nationwide. Instant Settlement Enabled.',
     )
     announcement_active: Any = models.BooleanField(default=True)
-    cta_text_primary: Any = models.CharField(max_length=100, default='Get Apex POS')
-    cta_text_secondary: Any = models.CharField(max_length=100, default='Explore Features')
+    cta_text_primary: Any = models.CharField(max_length=100, default='Get the app')
+    cta_text_secondary: Any = models.CharField(max_length=100, default='Start on WhatsApp')
     trust_line: Any = models.CharField(
         max_length=255,
         default='Licensed by Central Bank of Nigeria (CBN) • Insured by NDIC • Zero Transfer Fee Personal Banking',
     )
     onboarding_steps: Any = models.JSONField(default=default_onboarding_steps, blank=True)
+    page_heroes: Any = models.JSONField(default=default_page_heroes, blank=True)
 
     objects: Any = models.Manager()
 
@@ -89,9 +175,15 @@ class HeroConfiguration(BaseModel):
         config = cls.objects.first()
         if not config:
             config = cls.objects.create(id=HERO_CONFIG_UUID)
-        elif not config.onboarding_steps:
+        dirty = False
+        if not config.onboarding_steps:
             config.onboarding_steps = default_onboarding_steps()
-            config.save(update_fields=['onboarding_steps', 'updated_at'])
+            dirty = True
+        if not config.page_heroes:
+            config.page_heroes = default_page_heroes()
+            dirty = True
+        if dirty:
+            config.save(update_fields=['onboarding_steps', 'page_heroes', 'updated_at'])
         return config
 
     @classmethod
@@ -109,6 +201,7 @@ class HeroConfiguration(BaseModel):
             'cta_text_secondary',
             'trust_line',
             'onboarding_steps',
+            'page_heroes',
         )
         config.apply_updates(allowed, **fields)
         return config
@@ -458,3 +551,44 @@ class ProductItem(BaseModel):
             product.delete()
             return True
         return False
+
+
+class NewsletterSubscriber(BaseModel):
+    """Public newsletter subscriber list managed from the Admin Dashboard."""
+    email: Any = models.EmailField(unique=True, db_index=True)
+    name: Any = models.CharField(max_length=120, blank=True, default='')
+    source: Any = models.CharField(max_length=100, blank=True, default='website_footer')
+    is_active: Any = models.BooleanField(default=True, db_index=True)
+
+    objects: Any = models.Manager()
+
+    class Meta(BaseModel.Meta):
+        ordering = ['-created_at']
+        verbose_name = 'Newsletter Subscriber'
+        verbose_name_plural = 'Newsletter Subscribers'
+
+    def __str__(self):
+        return f"{self.email} ({'active' if self.is_active else 'unsubscribed'})"
+
+    @classmethod
+    def subscribe(cls, email: str, name: str = '', source: str = 'website_footer'):
+        clean_email = email.strip().lower()
+        existing = cls.objects.filter(email=clean_email).first()
+        if existing:
+            dirty = False
+            if not existing.is_active:
+                existing.is_active = True
+                dirty = True
+            if name and not existing.name:
+                existing.name = name.strip()[:120]
+                dirty = True
+            if dirty:
+                existing.save()
+            return existing, False
+        obj = cls.objects.create(
+            email=clean_email,
+            name=(name or '').strip()[:120],
+            source=(source or 'website_footer').strip()[:100],
+            is_active=True,
+        )
+        return obj, True
