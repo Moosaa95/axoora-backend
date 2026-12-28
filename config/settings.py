@@ -45,8 +45,9 @@ DATA_DIR_ENV = os.getenv('DATA_DIR')
 if DATA_DIR_ENV:
     try:
         DATA_DIR = Path(DATA_DIR_ENV)
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
-    except OSError:
+        if not DATA_DIR.exists():
+            DATA_DIR.mkdir(parents=True, exist_ok=True)
+    except (OSError, PermissionError):
         DATA_DIR = BASE_DIR
 else:
     DATA_DIR = BASE_DIR

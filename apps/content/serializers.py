@@ -14,6 +14,7 @@ class HeroConfigurationSerializer(serializers.Serializer):
     cta_text_secondary = serializers.CharField(max_length=100)
     trust_line = serializers.CharField(max_length=255)
     onboarding_steps = serializers.JSONField(required=False, default=list)
+    page_heroes = serializers.JSONField(required=False, default=dict)
     updated_at = serializers.DateTimeField(read_only=True)
 
 
