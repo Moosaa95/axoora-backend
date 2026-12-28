@@ -592,3 +592,41 @@ class NewsletterSubscriber(BaseModel):
             is_active=True,
         )
         return obj, True
+
+
+class EmailTemplate(BaseModel):
+    """
+    Admin-managed email templates assignable to automated triggers
+    (Waitlist confirmation, Newsletter welcome, Launch broadcast, or Blank custom).
+    """
+    TRIGGER_CHOICES = [
+        ('waitlist_signup', 'Waitlist Signup Confirmation'),
+        ('newsletter_welcome', 'Newsletter Welcome'),
+        ('launch_announcement', 'Launch Announcement / Broadcast'),
+        ('custom', 'Custom / Unassigned'),
+    ]
+
+    name: Any = models.CharField(max_length=160)
+    slug: Any = models.SlugField(max_length=180, unique=True, db_index=True)
+    trigger: Any = models.CharField(
+        max_length=40,
+        choices=TRIGGER_CHOICES,
+        default='custom',
+        db_index=True,
+    )
+    subject: Any = models.CharField(max_length=255)
+    body: Any = models.TextField(
+        help_text='Plain text / light formatting supporting {{full_name}}, {{email}}, {{phone_e164}}, {{whatsapp_e164}}, {{products_of_interest}}'
+    )
+    is_active: Any = models.BooleanField(default=True)
+    is_default_for_trigger: Any = models.BooleanField(default=False)
+
+    objects: Any = models.Manager()
+
+    class Meta(BaseModel.Meta):
+        ordering = ['trigger', '-is_default_for_trigger', '-updated_at']
+        verbose_name = 'Email Template'
+        verbose_name_plural = 'Email Templates'
+
+    def __str__(self):
+        return f"{self.name} ({self.trigger})"

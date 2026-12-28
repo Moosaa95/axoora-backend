@@ -81,6 +81,7 @@ def _serialize_early_access(entry: EarlyAccessWaitlist) -> dict[str, Any]:
     return {
         'id': str(entry.id),
         'full_name': entry.full_name,
+        'email': entry.email,
         'phone_e164': entry.phone_e164,
         'whatsapp_e164': entry.whatsapp_e164,
         'same_as_phone': entry.same_as_phone,
@@ -88,6 +89,7 @@ def _serialize_early_access(entry: EarlyAccessWaitlist) -> dict[str, Any]:
         'privacy_notice_version': entry.privacy_notice_version,
         'source_url': entry.source_url,
         'utm_params': entry.utm_params,
+        'ip_address': entry.ip_address or '',
         'created_at': entry.created_at.isoformat() if entry.created_at else None,
         'updated_at': entry.updated_at.isoformat() if entry.updated_at else None,
     }
@@ -225,12 +227,14 @@ class EarlyAccessWaitlistView(APIView):
             )
 
         # 8. Upsert registration (graceful deduplication on phone_e164)
+        email = str(req_data.get('email') or '').strip().lower()
         privacy_version = str(req_data.get('privacy_notice_version') or '2026-12').strip()[:32]
         source_url = str(req_data.get('source_url') or '').strip()[:500]
         utm_params = req_data.get('utm_params') if isinstance(req_data.get('utm_params'), dict) else {}
 
         entry, created = EarlyAccessWaitlist.upsert_registration(
             full_name=full_name,
+            email=email,
             phone_e164=phone_e164,
             whatsapp_e164=whatsapp_e164,
             same_as_phone=same_as_phone,
@@ -246,6 +250,25 @@ class EarlyAccessWaitlistView(APIView):
 
         serialized = _serialize_early_access(entry)
         _fire_async_webhook({'event': 'early_access_registered', 'created': created, 'data': serialized})
+
+        # Automatically send the admin-configured 'waitlist_signup' EmailTemplate if email provided
+        if entry.email:
+            try:
+                from apps.content.email_service import send_trigger_email
+
+                send_trigger_email(
+                    'waitlist_signup',
+                    entry.email,
+                    {
+                        'full_name': entry.full_name,
+                        'email': entry.email,
+                        'phone_e164': entry.phone_e164,
+                        'whatsapp_e164': entry.whatsapp_e164,
+                        'products_of_interest': entry.products_of_interest,
+                    },
+                )
+            except Exception:
+                pass
 
         return Response(
             {
@@ -271,6 +294,7 @@ class EarlyAccessCsvExportView(APIView):
         writer.writerow([
             'id',
             'full_name',
+            'email',
             'phone_e164',
             'whatsapp_e164',
             'same_as_phone',
@@ -292,6 +316,7 @@ class EarlyAccessCsvExportView(APIView):
             writer.writerow([
                 str(entry.id),
                 entry.full_name,
+                entry.email,
                 entry.phone_e164,
                 entry.whatsapp_e164,
                 'true' if entry.same_as_phone else 'false',

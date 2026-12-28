@@ -41,6 +41,16 @@ class NewsletterSubscribeView(APIView):
             )
 
         sub, created = NewsletterSubscriber.subscribe(email=email, name=name, source=source)
+        try:
+            from .email_service import send_trigger_email
+
+            send_trigger_email(
+                'newsletter_welcome',
+                sub.email,
+                {'full_name': sub.name or 'there', 'email': sub.email},
+            )
+        except Exception:
+            pass
         return Response(
             {
                 'success': True,

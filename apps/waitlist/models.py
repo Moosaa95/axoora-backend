@@ -196,6 +196,7 @@ class EarlyAccessWaitlist(BaseModel):
     Deduplicates gracefully on unique E.164 `phone_e164` via upsert.
     """
     full_name: Any = models.CharField(max_length=120)
+    email: Any = models.EmailField(blank=True, default='')
     phone_e164: Any = models.CharField(max_length=20, unique=True, db_index=True)
     whatsapp_e164: Any = models.CharField(max_length=20)
     same_as_phone: Any = models.BooleanField(default=True)
@@ -224,6 +225,7 @@ class EarlyAccessWaitlist(BaseModel):
         whatsapp_e164: str,
         same_as_phone: bool,
         products_of_interest: list[str],
+        email: str = '',
         privacy_notice_version: str = '2026-12',
         source_url: str = '',
         utm_params: dict[str, Any] | None = None,
@@ -241,6 +243,8 @@ class EarlyAccessWaitlist(BaseModel):
                 if p not in merged_products:
                     merged_products.append(p)
             existing.full_name = full_name
+            if email:
+                existing.email = email.strip().lower()
             existing.whatsapp_e164 = whatsapp_e164
             existing.same_as_phone = same_as_phone
             existing.products_of_interest = merged_products
@@ -259,6 +263,7 @@ class EarlyAccessWaitlist(BaseModel):
 
         obj = cls.objects.create(
             full_name=full_name,
+            email=(email or '').strip().lower(),
             phone_e164=phone_e164,
             whatsapp_e164=whatsapp_e164,
             same_as_phone=same_as_phone,

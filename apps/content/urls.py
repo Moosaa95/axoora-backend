@@ -17,6 +17,11 @@ from .newsletter_views import (
     NewsletterSubscriberDetailView,
     NewsletterCsvExportView,
 )
+from .email_template_views import (
+    EmailTemplateListCreateView,
+    EmailTemplateDetailView,
+    EmailTemplateTestSendView,
+)
 
 urlpatterns = [
     path('bootstrap/', ContentBootstrapView.as_view(), name='content-bootstrap'),
@@ -33,4 +38,7 @@ urlpatterns = [
     path('newsletter/subscribe/', NewsletterSubscribeView.as_view(), name='newsletter-subscribe'),
     path('newsletter/export-csv/', NewsletterCsvExportView.as_view(), name='newsletter-export-csv'),
     path('newsletter/<uuid:sub_id>/', NewsletterSubscriberDetailView.as_view(), name='newsletter-detail'),
+    path('email-templates/', EmailTemplateListCreateView.as_view(), name='email-templates-list'),
+    path('email-templates/<uuid:template_id>/', EmailTemplateDetailView.as_view(), name='email-templates-detail'),
+    path('email-templates/<uuid:template_id>/test-send/', EmailTemplateTestSendView.as_view(), name='email-templates-test-send'),
 ]
