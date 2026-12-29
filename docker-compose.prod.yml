@@ -1,0 +1,96 @@
+# Production Docker Compose for DigitalOcean Droplet
+# Includes:
+# - PostgreSQL 16 (internal network only, persistent volume)
+# - Axoora Django Backend (Gunicorn + auto-migrations + WhiteNoise)
+# - Caddy 2 Reverse Proxy (automatic Let's Encrypt HTTPS for API_DOMAIN)
+#
+# Usage:
+#   cp .env.production.example .env.production
+#   # Fill in .env.production
+#   ./deploy.sh
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: axoora-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-axooradb}
+      POSTGRES_USER: ${POSTGRES_USER:-axoora}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
+    volumes:
+      - axoora_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-axoora} -d ${POSTGRES_DB:-axooradb}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - axoora_internal
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: axoora-backend
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      - DEBUG=False
+      - PORT=8000
+      - DATA_DIR=/app/data
+      - DATABASE_URL=postgres://${POSTGRES_USER:-axoora}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-axooradb}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - axoora_backend_data:/app/data
+      - axoora_backend_media:/app/media
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - axoora_internal
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: axoora-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      - API_DOMAIN=${API_DOMAIN:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - axoora_caddy_data:/data
+      - axoora_caddy_config:/config
+      - axoora_backend_media:/srv/media:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - axoora_internal
+
+networks:
+  axoora_internal:
+    driver: bridge
+
+volumes:
+  axoora_pgdata:
+    name: axoora_pgdata
+  axoora_backend_data:
+    name: axoora_backend_data
+  axoora_backend_media:
+    name: axoora_backend_media
+  axoora_caddy_data:
+    name: axoora_caddy_data
+  axoora_caddy_config:
+    name: axoora_caddy_config

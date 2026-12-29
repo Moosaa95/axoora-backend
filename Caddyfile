@@ -1,0 +1,28 @@
+# Automatic HTTPS reverse proxy for Axoora Backend on DigitalOcean
+# Set API_DOMAIN=api.axoora.ai in .env.production for automatic Let's Encrypt SSL.
+# Leave API_DOMAIN=:80 for temporary HTTP-only testing via raw Droplet IP.
+
+{$API_DOMAIN::80} {
+    encode gzip zstd
+
+    # Serve uploaded media files directly
+    handle_path /media/* {
+        root * /srv/media
+        file_server
+    }
+
+    # Proxy all API, Admin & Health requests to Django Gunicorn
+    reverse_proxy backend:8000 {
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+        header_up Host {host}
+    }
+
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy strict-origin-when-cross-origin
+        -Server
+    }
+}

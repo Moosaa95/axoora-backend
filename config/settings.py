@@ -28,10 +28,14 @@ DEBUG = os.getenv('DEBUG', 'True').lower() in ('true', '1', 'yes')
 ALLOWED_HOSTS_ENV = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1,0.0.0.0,backend,frontend,web,host.docker.internal')
 ALLOWED_HOSTS = [host.strip() for host in ALLOWED_HOSTS_ENV.split(',') if host.strip()]
 
-# Render deployment hostname handling
+# Render & DigitalOcean deployment hostname handling
 RENDER_EXTERNAL_HOSTNAME = os.getenv('RENDER_EXTERNAL_HOSTNAME')
 if RENDER_EXTERNAL_HOSTNAME and RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
     ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+
+API_DOMAIN = os.getenv('API_DOMAIN', '').strip()
+if API_DOMAIN and not API_DOMAIN.startswith(':') and API_DOMAIN not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(API_DOMAIN)
 
 # If running on Render or production cloud, allow onrender.com subdomains
 if os.getenv('RENDER') or os.getenv('RENDER_SERVICE_ID'):
@@ -242,7 +246,7 @@ CORS_ALLOW_ALL_ORIGINS = os.getenv('CORS_ALLOW_ALL', str(DEBUG)).lower() in ('tr
 
 CORS_ALLOWED_ORIGINS_ENV = os.getenv(
     'CORS_ALLOWED_ORIGINS',
-    'http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001,https://axoora.ai,https://axoora-website-update.vercel.app',
+    'http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001,https://axoora.ai,https://www.axoora.ai,https://axoora-website-update.vercel.app',
 )
 CORS_ALLOWED_ORIGINS = [
     origin.strip() for origin in CORS_ALLOWED_ORIGINS_ENV.split(',') if origin.strip()
@@ -265,25 +269,30 @@ CORS_ALLOW_HEADERS = [
 
 CSRF_TRUSTED_ORIGINS_ENV = os.getenv(
     'CSRF_TRUSTED_ORIGINS',
-    'http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001,http://localhost:8000,http://127.0.0.1:8000,https://axoora-website-update.vercel.app,https://axoora.ai',
+    'http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001,http://localhost:8000,http://127.0.0.1:8000,https://axoora-website-update.vercel.app,https://axoora.ai,https://www.axoora.ai',
 )
 CSRF_TRUSTED_ORIGINS = [
     origin.strip() for origin in CSRF_TRUSTED_ORIGINS_ENV.split(',') if origin.strip()
 ]
 
-# Auto-add Render external hostname to CSRF origins
+# Auto-add Render & DigitalOcean external hostnames to CSRF origins
 if RENDER_EXTERNAL_HOSTNAME:
     https_render_origin = f'https://{RENDER_EXTERNAL_HOSTNAME}'
     if https_render_origin not in CSRF_TRUSTED_ORIGINS:
         CSRF_TRUSTED_ORIGINS.append(https_render_origin)
 
-# Trust reverse proxy SSL termination on Render / cloud production
-if not DEBUG or os.getenv('RENDER'):
-    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+if API_DOMAIN and not API_DOMAIN.startswith(':'):
+    https_api_origin = f'https://{API_DOMAIN}'
+    if https_api_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(https_api_origin)
 
-# Cross-Site Cookie Configuration for Vercel Frontend <-> Render Backend
+# Trust reverse proxy SSL termination on Render / DigitalOcean (Caddy/Nginx)
 IS_PRODUCTION_DEPLOY = not DEBUG or bool(os.getenv('RENDER'))
 if IS_PRODUCTION_DEPLOY:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    USE_X_FORWARDED_HOST = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    X_FRAME_OPTIONS = 'DENY'
     SESSION_COOKIE_SAMESITE = 'None'
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SAMESITE = 'None'
@@ -304,8 +313,9 @@ EMAIL_BACKEND = os.getenv(
 EMAIL_HOST = os.getenv('EMAIL_HOST', '')
 EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
 EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True').lower() in ('true', '1', 'yes')
+EMAIL_USE_SSL = os.getenv('EMAIL_USE_SSL', 'False').lower() in ('true', '1', 'yes')
 EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'Axoora Platform <no-reply@axoora.ai>')
-FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:3000')
+FRONTEND_URL = os.getenv('FRONTEND_URL', 'https://axoora.ai')
 
