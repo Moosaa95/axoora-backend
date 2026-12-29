@@ -128,3 +128,99 @@ class NewsletterCsvExportView(APIView):
                 sub.created_at.isoformat() if sub.created_at else '',
             ])
         return response
+
+
+def _collect_audience_recipients(audience: str) -> list[dict[str, Any]]:
+    from apps.waitlist.models import EarlyAccessWaitlist
+
+    recipients: list[dict[str, Any]] = []
+    if audience in ('newsletter', 'both'):
+        for sub in NewsletterSubscriber.objects.filter(is_active=True):
+            recipients.append({
+                'email': sub.email,
+                'full_name': sub.name or 'there',
+                'products_of_interest': 'AXOORA Updates',
+            })
+    if audience in ('waitlist', 'both'):
+        for lead in EarlyAccessWaitlist.objects.exclude(email='').exclude(email__isnull=True):
+            recipients.append({
+                'email': lead.email,
+                'full_name': lead.full_name or 'there',
+                'phone_e164': lead.phone_e164,
+                'whatsapp_e164': lead.whatsapp_e164,
+                'products_of_interest': lead.products_of_interest or ['AXOORA Banking Suite'],
+            })
+    return recipients
+
+
+class NewsletterBroadcastView(APIView):
+    """
+    GET: Return live audience counts (active newsletter subscribers, waitlist emails, combined unique) + SMTP status.
+    POST: Send a newsletter / launch broadcast email to the selected audience using a saved EmailTemplate or custom subject/body.
+    """
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        from .email_service import is_smtp_configured
+
+        newsletter_recs = _collect_audience_recipients('newsletter')
+        waitlist_recs = _collect_audience_recipients('waitlist')
+        unique_newsletter = {r['email'].strip().lower() for r in newsletter_recs if r.get('email')}
+        unique_waitlist = {r['email'].strip().lower() for r in waitlist_recs if r.get('email')}
+        unique_both = unique_newsletter | unique_waitlist
+
+        return Response({
+            'newsletter_active_count': len(unique_newsletter),
+            'waitlist_email_count': len(unique_waitlist),
+            'combined_unique_count': len(unique_both),
+            'smtp_configured': is_smtp_configured(),
+        })
+
+    def post(self, request):
+        from .email_service import is_smtp_configured, send_broadcast_emails
+        from .models import EmailTemplate
+
+        req_data: dict[str, Any] = cast(dict[str, Any], request.data)
+        audience = str(req_data.get('audience') or 'newsletter').strip().lower()
+        if audience not in ('newsletter', 'waitlist', 'both'):
+            return Response(
+                {'error': 'Audience must be newsletter, waitlist, or both.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        template_id = str(req_data.get('template_id') or '').strip()
+        subject = str(req_data.get('subject') or '').strip()
+        body = str(req_data.get('body') or '').strip()
+
+        if template_id and (not subject or not body):
+            tpl = EmailTemplate.get_by_id(template_id)
+            if tpl:
+                subject = subject or tpl.subject
+                body = body or tpl.body
+
+        if not subject or not body:
+            return Response(
+                {'error': 'Email subject and body are required.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        recipients = _collect_audience_recipients(audience)
+        sent_count = send_broadcast_emails(subject, body, recipients, async_send=True)
+        if sent_count == 0:
+            return Response(
+                {'error': 'No active recipients with valid emails found for the selected audience.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        smtp_ready = is_smtp_configured()
+        return Response({
+            'success': True,
+            'recipient_count': sent_count,
+            'audience': audience,
+            'smtp_configured': smtp_ready,
+            'message': (
+                f'Broadcast queued for {sent_count} recipient{"s" if sent_count != 1 else ""}.'
+                if smtp_ready
+                else f'Broadcast queued for {sent_count} recipient{"s" if sent_count != 1 else ""} (console mode — add SMTP credentials on server for live inbox delivery).'
+            ),
+        })

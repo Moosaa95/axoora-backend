@@ -4,7 +4,7 @@ import threading
 from typing import Any
 
 from django.conf import settings
-from django.core.mail import EmailMultiAlternatives
+from django.core.mail import EmailMultiAlternatives, get_connection
 
 from .models import EmailTemplate
 
@@ -166,3 +166,72 @@ def send_trigger_email(
     else:
         _dispatch()
     return True
+
+
+def is_smtp_configured() -> bool:
+    return bool(str(getattr(settings, 'EMAIL_HOST', '') or '').strip())
+
+
+def send_broadcast_emails(
+    subject_tpl: str,
+    body_tpl: str,
+    recipients: list[dict[str, Any]],
+    *,
+    async_send: bool = True,
+) -> int:
+    """
+    Send a personalized branded broadcast email to a deduplicated list of recipients.
+    Each recipient dict supports: email, full_name, phone_e164, whatsapp_e164, products_of_interest.
+    Reuses a single SMTP connection in a background thread.
+    """
+    seen: set[str] = set()
+    cleaned_recipients: list[dict[str, Any]] = []
+    for rec in recipients:
+        em = str(rec.get('email') or '').strip().lower()
+        if not em or '@' not in em or em in seen:
+            continue
+        seen.add(em)
+        cleaned_recipients.append({**rec, 'email': em})
+
+    if not cleaned_recipients:
+        return 0
+
+    from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', None) or 'AXOORA <support@axoora.ai>'
+
+    def _dispatch_batch():
+        try:
+            connection = get_connection(fail_silently=True)
+            messages: list[EmailMultiAlternatives] = []
+            for rec in cleaned_recipients:
+                ctx = {
+                    'full_name': rec.get('full_name') or 'there',
+                    'email': rec['email'],
+                    'phone_e164': rec.get('phone_e164') or '',
+                    'whatsapp_e164': rec.get('whatsapp_e164') or '',
+                    'products_of_interest': rec.get('products_of_interest') or 'AXOORA Banking Suite',
+                }
+                rendered_subject = render_template_text(subject_tpl, ctx)
+                rendered_body = render_template_text(body_tpl, ctx)
+                html_body = _wrap_branded_html(rendered_subject, rendered_body)
+
+                msg = EmailMultiAlternatives(
+                    subject=rendered_subject,
+                    body=rendered_body,
+                    from_email=from_email,
+                    to=[rec['email']],
+                    connection=connection,
+                )
+                msg.attach_alternative(html_body, 'text/html')
+                messages.append(msg)
+
+            connection.open()
+            connection.send_messages(messages)
+            connection.close()
+        except Exception as exc:
+            logger.debug('Broadcast email batch failed silently: %s', exc)
+
+    if async_send:
+        threading.Thread(target=_dispatch_batch, daemon=True).start()
+    else:
+        _dispatch_batch()
+    return len(cleaned_recipients)
