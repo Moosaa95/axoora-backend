@@ -630,3 +630,27 @@ class EmailTemplate(BaseModel):
 
     def __str__(self):
         return f"{self.name} ({self.trigger})"
+
+
+class CareerJob(BaseModel):
+    """Admin-managed job openings displayed on the public /careers page."""
+    title: Any = models.CharField(max_length=180)
+    department: Any = models.CharField(max_length=100, default='Core Platform')
+    location: Any = models.CharField(max_length=160, default='Abuja (Maitama) / Hybrid')
+    employment_type: Any = models.CharField(max_length=60, default='Full-time')
+    description: Any = models.TextField()
+    requirements: Any = models.TextField(blank=True, default='')
+    apply_email: Any = models.EmailField(blank=True, default='careers@axoora.ai')
+    apply_url: Any = models.URLField(max_length=500, blank=True, default='')
+    is_active: Any = models.BooleanField(default=True, db_index=True)
+    order: Any = models.PositiveIntegerField(default=0)
+
+    objects: Any = models.Manager()
+
+    class Meta(BaseModel.Meta):
+        ordering = ['order', '-created_at']
+        verbose_name = 'Career Job'
+        verbose_name_plural = 'Career Jobs'
+
+    def __str__(self):
+        return f"{self.title} ({self.department})"

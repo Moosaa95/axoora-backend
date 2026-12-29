@@ -22,6 +22,10 @@ from .email_template_views import (
     EmailTemplateDetailView,
     EmailTemplateTestSendView,
 )
+from .career_views import (
+    CareerJobListCreateView,
+    CareerJobDetailView,
+)
 
 urlpatterns = [
     path('bootstrap/', ContentBootstrapView.as_view(), name='content-bootstrap'),
@@ -41,4 +45,6 @@ urlpatterns = [
     path('email-templates/', EmailTemplateListCreateView.as_view(), name='email-templates-list'),
     path('email-templates/<uuid:template_id>/', EmailTemplateDetailView.as_view(), name='email-templates-detail'),
     path('email-templates/<uuid:template_id>/test-send/', EmailTemplateTestSendView.as_view(), name='email-templates-test-send'),
+    path('careers/', CareerJobListCreateView.as_view(), name='careers-list'),
+    path('careers/<uuid:job_id>/', CareerJobDetailView.as_view(), name='careers-detail'),
 ]
